@@ -1,0 +1,357 @@
+{
+  "schema_version": 30,
+  "standard_lib_version": 92,
+  "action_runtime_version": 83,
+  "name": "Phishing Response Automation - Phase 1 Mock",
+  "description": "Receives a phishing alert webhook, extracts indicators of compromise, applies deterministic inline scoring, and routes to quarantine or benign disposition. All intelligence is mocked for fully offline use.",
+  "guid": "086c7e43e79449d88e3b69b8c41ef4fd",
+  "slug": "phishing_response_automation_phase_1_mock",
+  "agents": [
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Receive Phishing Alert",
+      "disabled": false,
+      "description": "Entry point for phishing alert payloads from email gateway or SIEM.",
+      "guid": "e08913a998004c9badac6feeb088ed40",
+      "options": {
+        "path": "6923cdbff0d84213be65ed4033460da4",
+        "secret": "REPLACE_WITH_WEBHOOK_SECRET",
+        "verbs": "post"
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract IOCs",
+      "disabled": false,
+      "description": null,
+      "guid": "ad1dc27971974e3e9d1ec789b2128b4c",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "sender_email": "<<receive_phishing_alert.body.sender_email>>",
+          "subject": "<<receive_phishing_alert.body.subject>>",
+          "urls": "<<receive_phishing_alert.body.urls>>",
+          "source_ip": "<<receive_phishing_alert.body.source_ip>>",
+          "attachments": "<<receive_phishing_alert.body.attachments>>",
+          "received_at": "<<receive_phishing_alert.body.received_at>>"
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Mock Score IOCs",
+      "disabled": false,
+      "description": null,
+      "guid": "ac36cfa1777349c9809b11e662636ba4",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "sender_email": "<<extract_iocs.sender_email>>",
+          "subject": "<<extract_iocs.subject>>",
+          "urls": "<<extract_iocs.urls>>",
+          "source_ip": "<<extract_iocs.source_ip>>",
+          "attachments": "<<extract_iocs.attachments>>",
+          "risk_score": "=IF(OR(CONTAINS(TEXT(extract_iocs.attachments), \".exe\"),CONTAINS(TEXT(extract_iocs.attachments), \".vbs\"),CONTAINS(TEXT(extract_iocs.attachments), \".ps1\")),92,IF(OR(CONTAINS(extract_iocs.source_ip, \"185.\"),CONTAINS(extract_iocs.source_ip, \"45.33.\"),CONTAINS(extract_iocs.source_ip, \"194.165.\")),82,IF(OR(CONTAINS(TEXT(extract_iocs.urls), \"bit.ly\"),CONTAINS(TEXT(extract_iocs.urls), \"tinyurl.com\"),CONTAINS(TEXT(extract_iocs.urls), \"rb.gy\")),76,IF(OR(CONTAINS(extract_iocs.subject, \"urgent\"),CONTAINS(extract_iocs.subject, \"verify your account\"),CONTAINS(extract_iocs.subject, \"suspended\")),62,10))))",
+          "score_rationale": "=IF(OR(CONTAINS(TEXT(extract_iocs.attachments), \".exe\"),CONTAINS(TEXT(extract_iocs.attachments), \".vbs\"),CONTAINS(TEXT(extract_iocs.attachments), \".ps1\")),\"malicious_attachment_extension\",IF(OR(CONTAINS(extract_iocs.source_ip, \"185.\"),CONTAINS(extract_iocs.source_ip, \"45.33.\"),CONTAINS(extract_iocs.source_ip, \"194.165.\")),\"known_suspicious_cidr\",IF(OR(CONTAINS(TEXT(extract_iocs.urls), \"bit.ly\"),CONTAINS(TEXT(extract_iocs.urls), \"tinyurl.com\"),CONTAINS(TEXT(extract_iocs.urls), \"rb.gy\")),\"shortened_url_detected\",IF(OR(CONTAINS(extract_iocs.subject, \"urgent\"),CONTAINS(extract_iocs.subject, \"verify your account\"),CONTAINS(extract_iocs.subject, \"suspended\")),\"social_engineering_subject\",\"no_strong_indicators\"))))"
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Route High Risk",
+      "disabled": false,
+      "description": null,
+      "guid": "f41d5a4bb90c474ba441383f951df082",
+      "options": {
+        "rules": [
+          {
+            "type": "field>=value",
+            "value": "70",
+            "path": "<<mock_score_iocs.risk_score>>"
+          }
+        ]
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Route Low Risk",
+      "disabled": false,
+      "description": null,
+      "guid": "981d8e205cc245e2bfa194642e8b236b",
+      "options": {
+        "rules": [
+          {
+            "type": "field<value",
+            "value": "70",
+            "path": "<<mock_score_iocs.risk_score>>"
+          }
+        ]
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Flag as Phishing",
+      "disabled": false,
+      "description": null,
+      "guid": "dc9693436959493e8745c4576f34a6dc",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "verdict": "phishing",
+          "confidence": "high",
+          "sender_email": "<<mock_score_iocs.sender_email>>",
+          "risk_score": "<<mock_score_iocs.risk_score>>",
+          "rationale": "<<mock_score_iocs.score_rationale>>",
+          "recommended_action": "quarantine",
+          "alert_tier": "P1",
+          "sla_minutes": 15
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Mock Quarantine Action",
+      "disabled": false,
+      "description": null,
+      "guid": "01309a5ff5a44deaabb127d3922c3641",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "action": "quarantine_simulated",
+          "target": "<<mock_score_iocs.sender_email>>",
+          "quarantine_status": "success",
+          "verdict": "<<flag_as_phishing.verdict>>",
+          "risk_score": "<<flag_as_phishing.risk_score>>",
+          "alert_tier": "<<flag_as_phishing.alert_tier>>",
+          "note": "Mock quarantine. In production, call your email security API here (e.g. Defender for Office 365, Proofpoint TAP)."
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Flag as Benign",
+      "disabled": false,
+      "description": null,
+      "guid": "01308b086cd34da4b251ef779e18282b",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "verdict": "benign",
+          "confidence": "medium",
+          "sender_email": "<<mock_score_iocs.sender_email>>",
+          "risk_score": "<<mock_score_iocs.risk_score>>",
+          "rationale": "<<mock_score_iocs.score_rationale>>",
+          "recommended_action": "allow",
+          "alert_tier": "P4"
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    }
+  ],
+  "diagram_notes": [
+    {
+      "content": "PHASE 1 - OFFLINE MOCK\n\nAll scoring is deterministic and inline.\nNo external API calls are made.\nSee phase-2-live/01-phishing-response for real VirusTotal integration.",
+      "position": [
+        825,
+        30
+      ],
+      "guid": "d7c34a83d17d4d7684902fbf5e8ef8f4",
+      "width": 270
+    }
+  ],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 1
+    },
+    {
+      "source": 1,
+      "receiver": 2
+    },
+    {
+      "source": 2,
+      "receiver": 3
+    },
+    {
+      "source": 2,
+      "receiver": 4
+    },
+    {
+      "source": 3,
+      "receiver": 5
+    },
+    {
+      "source": 5,
+      "receiver": 6
+    },
+    {
+      "source": 4,
+      "receiver": 7
+    }
+  ],
+  "diagram_layout": "{\"e08913a998004c9badac6feeb088ed40\": [330, 30], \"ad1dc27971974e3e9d1ec789b2128b4c\": [330, 165], \"ac36cfa1777349c9809b11e662636ba4\": [330, 300], \"f41d5a4bb90c474ba441383f951df082\": [120, 435], \"981d8e205cc245e2bfa194642e8b236b\": [540, 435], \"dc9693436959493e8745c4576f34a6dc\": [0, 570], \"01309a5ff5a44deaabb127d3922c3641\": [0, 705], \"01308b086cd34da4b251ef779e18282b\": [540, 570]}",
+  "monitor_failures": false,
+  "synchronous_webhooks_enabled": false,
+  "integrations": [],
+  "sections": [],
+  "parent_only_send_to_story": false,
+  "send_to_story_timeout_enabled": false,
+  "send_to_story_timeout_duration_seconds": null,
+  "keep_events_for": 604800,
+  "reporting_status": true,
+  "send_to_story_enabled": false,
+  "entry_agent_guid": "e08913a998004c9badac6feeb088ed40",
+  "exit_agent_guids": [
+    "01309a5ff5a44deaabb127d3922c3641",
+    "01308b086cd34da4b251ef779e18282b"
+  ],
+  "api_entry_action_guids": [],
+  "api_exit_action_guids": [],
+  "send_to_story_access": "team",
+  "send_to_story_access_source": 3,
+  "send_to_story_skill_use_requires_confirmation": true,
+  "pages": [],
+  "tags": [],
+  "time_saved_unit": "minutes",
+  "time_saved_value": 0,
+  "recipients": [
+    ""
+  ],
+  "integration_product": null,
+  "integration_vendor": null,
+  "llm_product_instructions": "",
+  "start_reference": null,
+  "app_endpoints": [],
+  "send_to_stories": [],
+  "exported_at": "2024-06-28T09:58:00Z",
+  "icon": ""
+}
