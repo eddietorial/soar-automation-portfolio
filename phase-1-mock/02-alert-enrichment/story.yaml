@@ -1,0 +1,319 @@
+schema_version: 30
+standard_lib_version: 92
+action_runtime_version: 83
+name: Alert Enrichment Pipeline - Phase 1 Mock
+description: Receives a raw SIEM alert, parses the source IP and connection metadata,
+  applies mock geolocation and ASN lookups, scores the IP against an inline threat
+  intel table, and produces an enriched alert with a severity classification.
+guid: 0b18deeabbf840f8b89e172c55fe1295
+slug: alert_enrichment_pipeline_phase_1_mock
+agents:
+- type: Agents::WebhookAgent
+  name: Receive SIEM Alert
+  disabled: false
+  description: Entry point for raw SIEM alert payloads.
+  guid: f327cc4870404a4fbc1ff2233b677efb
+  options:
+    path: bc3923a1ad364a84ba362f75e7b2d6f7
+    secret: REPLACE_WITH_WEBHOOK_SECRET
+    verbs: post
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Parse Alert Fields
+  disabled: false
+  description: null
+  guid: 8b0917f4f1364bfa88c1f2292d65e009
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<receive_siem_alert.body.alert_id>>
+      rule_name: <<receive_siem_alert.body.rule_name>>
+      source_ip: <<receive_siem_alert.body.source_ip>>
+      destination_ip: <<receive_siem_alert.body.destination_ip>>
+      destination_port: <<receive_siem_alert.body.destination_port>>
+      protocol: <<receive_siem_alert.body.protocol>>
+      event_count: <<receive_siem_alert.body.event_count>>
+      first_seen: <<receive_siem_alert.body.first_seen>>
+      last_seen: <<receive_siem_alert.body.last_seen>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Mock Geo and ASN Lookup
+  disabled: false
+  description: null
+  guid: 7e3fb2ce19a54c28b177000834774bf9
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<parse_alert_fields.alert_id>>
+      source_ip: <<parse_alert_fields.source_ip>>
+      rule_name: <<parse_alert_fields.rule_name>>
+      destination_port: <<parse_alert_fields.destination_port>>
+      event_count: <<parse_alert_fields.event_count>>
+      geo_country: =IF(CONTAINS(parse_alert_fields.source_ip, "185."),"RU",IF(CONTAINS(parse_alert_fields.source_ip,
+        "45.33."),"US",IF(CONTAINS(parse_alert_fields.source_ip, "103."),"CN",IF(CONTAINS(parse_alert_fields.source_ip,
+        "194."),"NL","UNKNOWN"))))
+      geo_city: =IF(CONTAINS(parse_alert_fields.source_ip, "185."),"Moscow",IF(CONTAINS(parse_alert_fields.source_ip,
+        "45.33."),"Atlanta",IF(CONTAINS(parse_alert_fields.source_ip, "103."),"Shanghai",IF(CONTAINS(parse_alert_fields.source_ip,
+        "194."),"Amsterdam","Unknown"))))
+      asn: =IF(CONTAINS(parse_alert_fields.source_ip, "185."),"AS197695",IF(CONTAINS(parse_alert_fields.source_ip,
+        "45.33."),"AS63949",IF(CONTAINS(parse_alert_fields.source_ip, "103."),"AS4134",IF(CONTAINS(parse_alert_fields.source_ip,
+        "194."),"AS20473","AS0"))))
+      asn_org: =IF(CONTAINS(parse_alert_fields.source_ip, "185."),"Reg.ru Hosting",IF(CONTAINS(parse_alert_fields.source_ip,
+        "45.33."),"Linode LLC",IF(CONTAINS(parse_alert_fields.source_ip, "103."),"China
+        Telecom",IF(CONTAINS(parse_alert_fields.source_ip, "194."),"Vultr Holdings","Unknown
+        ASN"))))
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Mock Threat Intel Score
+  disabled: false
+  description: null
+  guid: de58b2e3b85d4232be06183a38d12f40
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<mock_geo_and_asn_lookup.alert_id>>
+      source_ip: <<mock_geo_and_asn_lookup.source_ip>>
+      rule_name: <<mock_geo_and_asn_lookup.rule_name>>
+      destination_port: <<mock_geo_and_asn_lookup.destination_port>>
+      event_count: <<mock_geo_and_asn_lookup.event_count>>
+      geo_country: <<mock_geo_and_asn_lookup.geo_country>>
+      geo_city: <<mock_geo_and_asn_lookup.geo_city>>
+      asn: <<mock_geo_and_asn_lookup.asn>>
+      asn_org: <<mock_geo_and_asn_lookup.asn_org>>
+      threat_score: =IF(OR(CONTAINS(mock_geo_and_asn_lookup.source_ip, "185."),CONTAINS(mock_geo_and_asn_lookup.source_ip,
+        "194.165.")),85,IF(CONTAINS(mock_geo_and_asn_lookup.source_ip, "103."),72,IF(CONTAINS(mock_geo_and_asn_lookup.source_ip,
+        "45.33."),55,IF(OR(CONTAINS(TEXT(mock_geo_and_asn_lookup.destination_port),
+        "22"),CONTAINS(TEXT(mock_geo_and_asn_lookup.destination_port), "3389"),CONTAINS(TEXT(mock_geo_and_asn_lookup.destination_port),
+        "445")),68,5))))
+      threat_categories: =IF(OR(CONTAINS(mock_geo_and_asn_lookup.source_ip, "185."),CONTAINS(mock_geo_and_asn_lookup.source_ip,
+        "194.165.")),"botnet,c2",IF(CONTAINS(mock_geo_and_asn_lookup.source_ip, "103."),"scanner,bruteforce",IF(OR(CONTAINS(TEXT(mock_geo_and_asn_lookup.destination_port),
+        "22"),CONTAINS(TEXT(mock_geo_and_asn_lookup.destination_port), "3389")),"bruteforce",IF(CONTAINS(TEXT(mock_geo_and_asn_lookup.destination_port),
+        "445"),"lateral_movement","none"))))
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::TriggerAgent
+  name: Route Malicious
+  disabled: false
+  description: null
+  guid: 0affa2f43d78476294b43eddbfd4157c
+  options:
+    rules:
+    - type: field>=value
+      value: '70'
+      path: <<mock_threat_intel_score.threat_score>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::TriggerAgent
+  name: Route Clean
+  disabled: false
+  description: null
+  guid: 1efcac070fd24bf8934b0dd77cf0e07d
+  options:
+    rules:
+    - type: field<value
+      value: '70'
+      path: <<mock_threat_intel_score.threat_score>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Build Enriched Alert Malicious
+  disabled: false
+  description: null
+  guid: 2306adf8e6624ffca6dd5acafd72064f
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<mock_threat_intel_score.alert_id>>
+      source_ip: <<mock_threat_intel_score.source_ip>>
+      rule_name: <<mock_threat_intel_score.rule_name>>
+      threat_score: <<mock_threat_intel_score.threat_score>>
+      threat_categories: <<mock_threat_intel_score.threat_categories>>
+      geo: <<mock_threat_intel_score.geo_city>>, <<mock_threat_intel_score.geo_country>>
+      asn_org: <<mock_threat_intel_score.asn_org>>
+      classification: malicious
+      priority: P1
+      recommended_action: block_and_investigate
+      enrichment_source: mock_inline_v1
+      enriched_at: <<DATE(NOW, "%Y-%m-%dT%H:%M:%SZ")>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Build Enriched Alert Clean
+  disabled: false
+  description: null
+  guid: 1e1486cc8fc3432cadae2a54b9c307f4
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<mock_threat_intel_score.alert_id>>
+      source_ip: <<mock_threat_intel_score.source_ip>>
+      rule_name: <<mock_threat_intel_score.rule_name>>
+      threat_score: <<mock_threat_intel_score.threat_score>>
+      threat_categories: <<mock_threat_intel_score.threat_categories>>
+      geo: <<mock_threat_intel_score.geo_city>>, <<mock_threat_intel_score.geo_country>>
+      asn_org: <<mock_threat_intel_score.asn_org>>
+      classification: clean
+      priority: P4
+      recommended_action: monitor
+      enrichment_source: mock_inline_v1
+      enriched_at: <<DATE(NOW, "%Y-%m-%dT%H:%M:%SZ")>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+diagram_notes:
+- content: 'PHASE 1 - OFFLINE MOCK
+
+
+    Geo, ASN, and threat intel are all inline lookups.
+
+    Upgrade to phase-2-live/02-alert-enrichment for real AbuseIPDB and Shodan.'
+  position:
+  - 825
+  - 30
+  guid: d38fba1154544e349dcae0b225a1cf66
+  width: 270
+links:
+- source: 0
+  receiver: 1
+- source: 1
+  receiver: 2
+- source: 2
+  receiver: 3
+- source: 3
+  receiver: 4
+- source: 3
+  receiver: 5
+- source: 4
+  receiver: 6
+- source: 5
+  receiver: 7
+diagram_layout: '{"f327cc4870404a4fbc1ff2233b677efb": [330, 30], "8b0917f4f1364bfa88c1f2292d65e009":
+  [330, 165], "7e3fb2ce19a54c28b177000834774bf9": [330, 300], "de58b2e3b85d4232be06183a38d12f40":
+  [330, 435], "0affa2f43d78476294b43eddbfd4157c": [120, 570], "1efcac070fd24bf8934b0dd77cf0e07d":
+  [540, 570], "2306adf8e6624ffca6dd5acafd72064f": [0, 705], "1e1486cc8fc3432cadae2a54b9c307f4":
+  [540, 705]}'
+monitor_failures: false
+synchronous_webhooks_enabled: false
+integrations: []
+sections: []
+parent_only_send_to_story: false
+send_to_story_timeout_enabled: false
+send_to_story_timeout_duration_seconds: null
+keep_events_for: 604800
+reporting_status: true
+send_to_story_enabled: false
+entry_agent_guid: f327cc4870404a4fbc1ff2233b677efb
+exit_agent_guids:
+- 2306adf8e6624ffca6dd5acafd72064f
+- 1e1486cc8fc3432cadae2a54b9c307f4
+api_entry_action_guids: []
+api_exit_action_guids: []
+send_to_story_access: team
+send_to_story_access_source: 3
+send_to_story_skill_use_requires_confirmation: true
+pages: []
+tags: []
+time_saved_unit: minutes
+time_saved_value: 0
+recipients:
+- ''
+integration_product: null
+integration_vendor: null
+llm_product_instructions: ''
+start_reference: null
+app_endpoints: []
+send_to_stories: []
+exported_at: '2024-06-28T09:58:00Z'
+icon: ''
