@@ -1,0 +1,292 @@
+schema_version: 30
+standard_lib_version: 92
+action_runtime_version: 83
+name: Incident Auto-Triage - Phase 1 Mock
+description: Receives an incident payload, parses severity and category fields, applies
+  deterministic triage rules to classify priority and response tier, and produces
+  a structured triage decision with SLA guidance. No external calls are made.
+guid: a0558c99ea2a429399e8289eb06ac383
+slug: incident_auto_triage_phase_1_mock
+agents:
+- type: Agents::WebhookAgent
+  name: Receive Incident
+  disabled: false
+  description: Entry point for incident payloads from EDR, SIEM, or ticketing systems.
+  guid: af3795e3babb4d0d84a951a4c6ea8903
+  options:
+    path: 610a282fe96d4f04988137e3ef3b0644
+    secret: REPLACE_WITH_WEBHOOK_SECRET
+    verbs: post
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Parse Incident Fields
+  disabled: false
+  description: null
+  guid: e327583ef45a405fbf52d5ecc8857df0
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      incident_id: <<receive_incident.body.incident_id>>
+      title: <<receive_incident.body.title>>
+      severity: <<receive_incident.body.severity>>
+      category: <<receive_incident.body.category>>
+      source_system: <<receive_incident.body.source_system>>
+      affected_assets: <<receive_incident.body.affected_assets>>
+      reporter: <<receive_incident.body.reporter>>
+      created_at: <<receive_incident.body.created_at>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::TriggerAgent
+  name: Is Critical
+  disabled: false
+  description: null
+  guid: 71179a834bfe4b01865ad2607d74c050
+  options:
+    rules:
+    - type: field==value
+      value: critical
+      path: <<parse_incident_fields.severity>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::TriggerAgent
+  name: Is High
+  disabled: false
+  description: null
+  guid: bbbcd9a339cb4f2db0a50f04b76eb4f9
+  options:
+    rules:
+    - type: field==value
+      value: high
+      path: <<parse_incident_fields.severity>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::TriggerAgent
+  name: Is Medium or Low
+  disabled: false
+  description: null
+  guid: 13e7d443a31d41ec94dd8683f349673a
+  options:
+    rules:
+    - type: regex
+      value: ^(medium|low)$
+      path: <<parse_incident_fields.severity>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Triage Critical Escalate Immediately
+  disabled: false
+  description: null
+  guid: a87211ceeb1747deb73a01da50a39a81
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      incident_id: <<parse_incident_fields.incident_id>>
+      title: <<parse_incident_fields.title>>
+      severity: <<parse_incident_fields.severity>>
+      category: <<parse_incident_fields.category>>
+      affected_assets: <<parse_incident_fields.affected_assets>>
+      triage_result: escalate_immediately
+      assigned_tier: Tier 1 + IR Lead
+      response_sla_minutes: 15
+      escalation_path: page_on_call_engineer
+      war_room_required: true
+      triage_engine: mock_inline_v1
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Triage High Assign Tier 1
+  disabled: false
+  description: null
+  guid: 343af601592448309149168f26adf9c9
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      incident_id: <<parse_incident_fields.incident_id>>
+      title: <<parse_incident_fields.title>>
+      severity: <<parse_incident_fields.severity>>
+      category: <<parse_incident_fields.category>>
+      affected_assets: <<parse_incident_fields.affected_assets>>
+      triage_result: assign_tier1
+      assigned_tier: Tier 1 Analyst
+      response_sla_minutes: 60
+      escalation_path: notify_shift_lead
+      war_room_required: false
+      triage_engine: mock_inline_v1
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Triage Medium Low Queue
+  disabled: false
+  description: null
+  guid: eb1b77cbef624e0bba76744af19dec59
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      incident_id: <<parse_incident_fields.incident_id>>
+      title: <<parse_incident_fields.title>>
+      severity: <<parse_incident_fields.severity>>
+      category: <<parse_incident_fields.category>>
+      affected_assets: <<parse_incident_fields.affected_assets>>
+      triage_result: queue_for_review
+      assigned_tier: Tier 2 Queue
+      response_sla_minutes: 480
+      escalation_path: none
+      war_room_required: false
+      triage_engine: mock_inline_v1
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+diagram_notes:
+- content: 'PHASE 1 - OFFLINE MOCK
+
+
+    Triage rules are deterministic and based on the severity field.
+
+    See phase-2-live/03-incident-triage for VirusTotal hash enrichment.'
+  position:
+  - 990
+  - 30
+  guid: 4493b40dde7f40d5b0724c05d9c161d7
+  width: 270
+links:
+- source: 0
+  receiver: 1
+- source: 1
+  receiver: 2
+- source: 1
+  receiver: 3
+- source: 1
+  receiver: 4
+- source: 2
+  receiver: 5
+- source: 3
+  receiver: 6
+- source: 4
+  receiver: 7
+diagram_layout: '{"af3795e3babb4d0d84a951a4c6ea8903": [330, 30], "e327583ef45a405fbf52d5ecc8857df0":
+  [330, 165], "71179a834bfe4b01865ad2607d74c050": [0, 300], "bbbcd9a339cb4f2db0a50f04b76eb4f9":
+  [330, 300], "13e7d443a31d41ec94dd8683f349673a": [660, 300], "a87211ceeb1747deb73a01da50a39a81":
+  [0, 435], "343af601592448309149168f26adf9c9": [330, 435], "eb1b77cbef624e0bba76744af19dec59":
+  [660, 435]}'
+monitor_failures: false
+synchronous_webhooks_enabled: false
+integrations: []
+sections: []
+parent_only_send_to_story: false
+send_to_story_timeout_enabled: false
+send_to_story_timeout_duration_seconds: null
+keep_events_for: 604800
+reporting_status: true
+send_to_story_enabled: false
+entry_agent_guid: af3795e3babb4d0d84a951a4c6ea8903
+exit_agent_guids:
+- a87211ceeb1747deb73a01da50a39a81
+- 343af601592448309149168f26adf9c9
+- eb1b77cbef624e0bba76744af19dec59
+api_entry_action_guids: []
+api_exit_action_guids: []
+send_to_story_access: team
+send_to_story_access_source: 3
+send_to_story_skill_use_requires_confirmation: true
+pages: []
+tags: []
+time_saved_unit: minutes
+time_saved_value: 0
+recipients:
+- ''
+integration_product: null
+integration_vendor: null
+llm_product_instructions: ''
+start_reference: null
+app_endpoints: []
+send_to_stories: []
+exported_at: '2024-06-28T09:58:00Z'
+icon: ''
