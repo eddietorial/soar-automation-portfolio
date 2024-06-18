@@ -1,0 +1,452 @@
+{
+  "schema_version": 30,
+  "standard_lib_version": 92,
+  "action_runtime_version": 83,
+  "name": "Phishing Response Automation - Phase 2 Live",
+  "description": "Receives a phishing alert, extracts IOCs, submits the primary URL to VirusTotal, checks the source IP against AbuseIPDB, evaluates the combined API results, and routes to quarantine or benign disposition. Requires live API credentials.",
+  "guid": "7c60fe3347ef42479458d959efe4b402",
+  "slug": "phishing_response_automation_phase_2_live",
+  "agents": [
+    {
+      "type": "Agents::WebhookAgent",
+      "name": "Receive Phishing Alert",
+      "disabled": false,
+      "description": "Entry point for phishing alert payloads.",
+      "guid": "b86934e9543d4064878052b930e2ceae",
+      "options": {
+        "path": "8edadeb1bd3c47978b150edffbf6968e",
+        "secret": "REPLACE_WITH_WEBHOOK_SECRET",
+        "verbs": "post"
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Extract IOCs",
+      "disabled": false,
+      "description": null,
+      "guid": "d1df53375800447b87d9013844a122a1",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "sender_email": "<<receive_phishing_alert.body.sender_email>>",
+          "subject": "<<receive_phishing_alert.body.subject>>",
+          "primary_url": "<<receive_phishing_alert.body.urls | first>>",
+          "all_urls": "<<receive_phishing_alert.body.urls>>",
+          "source_ip": "<<receive_phishing_alert.body.source_ip>>",
+          "attachments": "<<receive_phishing_alert.body.attachments>>",
+          "received_at": "<<receive_phishing_alert.body.received_at>>"
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "VirusTotal URL Scan",
+      "disabled": false,
+      "description": "Submit the primary URL for scanning against all VirusTotal engines.",
+      "guid": "c0ea1af2e28f4af088b663b92c143319",
+      "options": {
+        "url": "https://www.virustotal.com/api/v3/urls",
+        "content_type": "form",
+        "method": "post",
+        "payload": {
+          "url": "<<extract_iocs.primary_url>>"
+        },
+        "headers": {
+          "x-apikey": "<<CREDENTIAL.virustotal_api_key>>"
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    },
+    {
+      "type": "Agents::HTTPRequestAgent",
+      "name": "AbuseIPDB IP Check",
+      "disabled": false,
+      "description": "Check the source IP reputation against AbuseIPDB.",
+      "guid": "0cd698a7adb847f5a58589616da38ac6",
+      "options": {
+        "url": "https://api.abuseipdb.com/api/v2/check",
+        "content_type": "json",
+        "method": "get",
+        "payload": {
+          "ipAddress": "<<extract_iocs.source_ip>>",
+          "maxAgeInDays": "90",
+          "verbose": ""
+        },
+        "headers": {
+          "Key": "<<CREDENTIAL.abuseipdb_api_key>>",
+          "Accept": "application/json"
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Evaluate API Results",
+      "disabled": false,
+      "description": null,
+      "guid": "8a99d9b34bd8402cadf473b33382cf70",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "sender_email": "<<extract_iocs.sender_email>>",
+          "subject": "<<extract_iocs.subject>>",
+          "source_ip": "<<extract_iocs.source_ip>>",
+          "primary_url": "<<extract_iocs.primary_url>>",
+          "vt_analysis_id": "<<virustotal_url_scan.body.data.id>>",
+          "vt_http_status": "<<virustotal_url_scan.status>>",
+          "abuseipdb_confidence": "<<abuseipdb_ip_check.body.data.abuseConfidenceScore>>",
+          "abuseipdb_total_reports": "<<abuseipdb_ip_check.body.data.totalReports>>",
+          "abuseipdb_country": "<<abuseipdb_ip_check.body.data.countryCode>>",
+          "abuseipdb_http_status": "<<abuseipdb_ip_check.status>>",
+          "combined_risk_score": "=IF(abuseipdb_ip_check.body.data.abuseConfidenceScore >= 75, 90,IF(abuseipdb_ip_check.body.data.abuseConfidenceScore >= 40, 65,IF(virustotal_url_scan.status != 200, 50, 10)))",
+          "api_errors": "=IF(AND(virustotal_url_scan.status == 200,abuseipdb_ip_check.status == 200), \"none\",IF(AND(virustotal_url_scan.status != 200,abuseipdb_ip_check.status != 200), \"vt_scan_failed,abuseipdb_failed\",IF(virustotal_url_scan.status != 200, \"vt_scan_failed\",\"abuseipdb_failed\")))"
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Route High Risk",
+      "disabled": false,
+      "description": null,
+      "guid": "82e2b267d38d42a5832ffc021c8153bf",
+      "options": {
+        "rules": [
+          {
+            "type": "field>=value",
+            "value": "70",
+            "path": "<<evaluate_api_results.combined_risk_score>>"
+          }
+        ]
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null
+    },
+    {
+      "type": "Agents::TriggerAgent",
+      "name": "Route Low Risk",
+      "disabled": false,
+      "description": null,
+      "guid": "16649bac41f149a18ca917827ace165d",
+      "options": {
+        "rules": [
+          {
+            "type": "field<value",
+            "value": "70",
+            "path": "<<evaluate_api_results.combined_risk_score>>"
+          }
+        ]
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Flag as Phishing",
+      "disabled": false,
+      "description": null,
+      "guid": "6320a2d940624c29aa234e107138663f",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "verdict": "phishing",
+          "confidence": "high",
+          "sender_email": "<<evaluate_api_results.sender_email>>",
+          "source_ip": "<<evaluate_api_results.source_ip>>",
+          "combined_risk_score": "<<evaluate_api_results.combined_risk_score>>",
+          "abuseipdb_confidence": "<<evaluate_api_results.abuseipdb_confidence>>",
+          "abuseipdb_country": "<<evaluate_api_results.abuseipdb_country>>",
+          "vt_analysis_id": "<<evaluate_api_results.vt_analysis_id>>",
+          "api_errors": "<<evaluate_api_results.api_errors>>",
+          "recommended_action": "quarantine",
+          "alert_tier": "P1",
+          "sla_minutes": 15
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Quarantine Email",
+      "disabled": false,
+      "description": null,
+      "guid": "62bddb70eb2944619373c4748d374a34",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "action": "quarantine",
+          "target": "<<evaluate_api_results.sender_email>>",
+          "quarantine_status": "pending_api_call",
+          "verdict": "<<flag_as_phishing.verdict>>",
+          "risk_score": "<<flag_as_phishing.combined_risk_score>>",
+          "note": "Wire your email security platform API here. Pass flag_as_phishing fields as the request payload."
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    },
+    {
+      "type": "Agents::EventTransformationAgent",
+      "name": "Flag as Benign",
+      "disabled": false,
+      "description": null,
+      "guid": "a2c3503621234a56854377fb4e28628d",
+      "options": {
+        "mode": "message_only",
+        "loop": false,
+        "payload": {
+          "verdict": "benign",
+          "confidence": "medium",
+          "sender_email": "<<evaluate_api_results.sender_email>>",
+          "source_ip": "<<evaluate_api_results.source_ip>>",
+          "combined_risk_score": "<<evaluate_api_results.combined_risk_score>>",
+          "abuseipdb_confidence": "<<evaluate_api_results.abuseipdb_confidence>>",
+          "vt_analysis_id": "<<evaluate_api_results.vt_analysis_id>>",
+          "api_errors": "<<evaluate_api_results.api_errors>>",
+          "recommended_action": "allow",
+          "alert_tier": "P4"
+        }
+      },
+      "reporting": {
+        "time_saved_value": 0,
+        "time_saved_unit": "minutes"
+      },
+      "monitoring": {
+        "monitor_all_events": false,
+        "monitor_failures": false,
+        "monitor_no_events_emitted": null
+      },
+      "template": {
+        "created_from_template_guid": null,
+        "created_from_template_version": null,
+        "template_tags": []
+      },
+      "width": null,
+      "schedule": null
+    }
+  ],
+  "diagram_notes": [
+    {
+      "content": "PHASE 2 - LIVE API INTEGRATION\n\nCredentials required:\n- CREDENTIAL.virustotal_api_key\n- CREDENTIAL.abuseipdb_api_key\n\nAPI errors surface in the api_errors field.\nThe combined_risk_score degrades to 50 when an API call fails.",
+      "position": [
+        825,
+        30
+      ],
+      "guid": "41d5342c92784e8aafdcda05492d5903",
+      "width": 270
+    }
+  ],
+  "links": [
+    {
+      "source": 0,
+      "receiver": 1
+    },
+    {
+      "source": 1,
+      "receiver": 2
+    },
+    {
+      "source": 1,
+      "receiver": 3
+    },
+    {
+      "source": 2,
+      "receiver": 4
+    },
+    {
+      "source": 3,
+      "receiver": 4
+    },
+    {
+      "source": 4,
+      "receiver": 5
+    },
+    {
+      "source": 4,
+      "receiver": 6
+    },
+    {
+      "source": 5,
+      "receiver": 7
+    },
+    {
+      "source": 7,
+      "receiver": 8
+    },
+    {
+      "source": 6,
+      "receiver": 9
+    }
+  ],
+  "diagram_layout": "{\"b86934e9543d4064878052b930e2ceae\": [330, 30], \"d1df53375800447b87d9013844a122a1\": [330, 165], \"c0ea1af2e28f4af088b663b92c143319\": [120, 300], \"0cd698a7adb847f5a58589616da38ac6\": [540, 300], \"8a99d9b34bd8402cadf473b33382cf70\": [330, 435], \"82e2b267d38d42a5832ffc021c8153bf\": [120, 570], \"16649bac41f149a18ca917827ace165d\": [540, 570], \"6320a2d940624c29aa234e107138663f\": [0, 705], \"62bddb70eb2944619373c4748d374a34\": [0, 840], \"a2c3503621234a56854377fb4e28628d\": [540, 705]}",
+  "monitor_failures": false,
+  "synchronous_webhooks_enabled": false,
+  "integrations": [],
+  "sections": [],
+  "parent_only_send_to_story": false,
+  "send_to_story_timeout_enabled": false,
+  "send_to_story_timeout_duration_seconds": null,
+  "keep_events_for": 604800,
+  "reporting_status": true,
+  "send_to_story_enabled": false,
+  "entry_agent_guid": "b86934e9543d4064878052b930e2ceae",
+  "exit_agent_guids": [
+    "62bddb70eb2944619373c4748d374a34",
+    "a2c3503621234a56854377fb4e28628d"
+  ],
+  "api_entry_action_guids": [],
+  "api_exit_action_guids": [],
+  "send_to_story_access": "team",
+  "send_to_story_access_source": 3,
+  "send_to_story_skill_use_requires_confirmation": true,
+  "pages": [],
+  "tags": [],
+  "time_saved_unit": "minutes",
+  "time_saved_value": 0,
+  "recipients": [
+    ""
+  ],
+  "integration_product": null,
+  "integration_vendor": null,
+  "llm_product_instructions": "",
+  "start_reference": null,
+  "app_endpoints": [],
+  "send_to_stories": [],
+  "exported_at": "2024-06-28T09:58:00Z",
+  "icon": ""
+}
