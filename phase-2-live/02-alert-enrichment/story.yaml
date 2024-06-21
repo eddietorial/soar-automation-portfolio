@@ -1,0 +1,359 @@
+schema_version: 30
+standard_lib_version: 92
+action_runtime_version: 83
+name: Alert Enrichment Pipeline - Phase 2 Live
+description: Receives a raw SIEM alert, checks the source IP against AbuseIPDB for
+  abuse reports, performs a Shodan host lookup for open ports and service banners,
+  aggregates both results into a structured enrichment record, and routes by threat
+  classification.
+guid: e997ea575adb45bbaa15b65e8e3a73f5
+slug: alert_enrichment_pipeline_phase_2_live
+agents:
+- type: Agents::WebhookAgent
+  name: Receive SIEM Alert
+  disabled: false
+  description: Entry point for raw SIEM alert payloads.
+  guid: 311044c7db8444518164f613f63775ba
+  options:
+    path: 7d3b11323e8c4246a08019babdccfe78
+    secret: REPLACE_WITH_WEBHOOK_SECRET
+    verbs: post
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Parse Alert Fields
+  disabled: false
+  description: null
+  guid: 45baf26729b64e4f9343de7e9dc6029a
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<receive_siem_alert.body.alert_id>>
+      rule_name: <<receive_siem_alert.body.rule_name>>
+      source_ip: <<receive_siem_alert.body.source_ip>>
+      destination_ip: <<receive_siem_alert.body.destination_ip>>
+      destination_port: <<receive_siem_alert.body.destination_port>>
+      protocol: <<receive_siem_alert.body.protocol>>
+      event_count: <<receive_siem_alert.body.event_count>>
+      first_seen: <<receive_siem_alert.body.first_seen>>
+      last_seen: <<receive_siem_alert.body.last_seen>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::HTTPRequestAgent
+  name: AbuseIPDB IP Reputation
+  disabled: false
+  description: Retrieve IP reputation, country, ISP, and total abuse reports from
+    AbuseIPDB.
+  guid: d870ae02bc0b43a5817f28302fd59d76
+  options:
+    url: https://api.abuseipdb.com/api/v2/check
+    content_type: json
+    method: get
+    payload:
+      ipAddress: <<parse_alert_fields.source_ip>>
+      maxAgeInDays: '90'
+      verbose: ''
+    headers:
+      Key: <<CREDENTIAL.abuseipdb_api_key>>
+      Accept: application/json
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::HTTPRequestAgent
+  name: Shodan Host Lookup
+  disabled: false
+  description: Retrieve open ports, service banners, and known CVEs from Shodan.
+  guid: e18ba7975de54937bbc3493d4d0d4a0f
+  options:
+    url: https://api.shodan.io/shodan/host/<<parse_alert_fields.source_ip>>
+    content_type: json
+    method: get
+    payload:
+      key: <<CREDENTIAL.shodan_api_key>>
+    headers: {}
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Aggregate Enrichment Data
+  disabled: false
+  description: null
+  guid: deedcfb9ae5e48429f813b7a4937f0ff
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<parse_alert_fields.alert_id>>
+      rule_name: <<parse_alert_fields.rule_name>>
+      source_ip: <<parse_alert_fields.source_ip>>
+      destination_port: <<parse_alert_fields.destination_port>>
+      event_count: <<parse_alert_fields.event_count>>
+      abuseipdb_confidence: <<abuseipdb_ip_reputation.body.data.abuseConfidenceScore>>
+      abuseipdb_total_reports: <<abuseipdb_ip_reputation.body.data.totalReports>>
+      abuseipdb_country: <<abuseipdb_ip_reputation.body.data.countryCode>>
+      abuseipdb_isp: <<abuseipdb_ip_reputation.body.data.isp>>
+      abuseipdb_usage_type: <<abuseipdb_ip_reputation.body.data.usageType>>
+      abuseipdb_http_status: <<abuseipdb_ip_reputation.status>>
+      shodan_org: <<shodan_host_lookup.body.org>>
+      shodan_country: <<shodan_host_lookup.body.country_name>>
+      shodan_open_ports: <<shodan_host_lookup.body.ports>>
+      shodan_vulns: <<shodan_host_lookup.body.vulns>>
+      shodan_last_update: <<shodan_host_lookup.body.last_update>>
+      shodan_http_status: <<shodan_host_lookup.status>>
+      enrichment_score: =IF(abuseipdb_ip_reputation.body.data.abuseConfidenceScore
+        >= 80, 90,IF(abuseipdb_ip_reputation.body.data.abuseConfidenceScore >= 50,
+        70,IF(abuseipdb_ip_reputation.body.data.abuseConfidenceScore >= 25, 50,IF(shodan_host_lookup.body.vulns
+        != "", 55, 5))))
+      api_errors: =IF(AND(abuseipdb_ip_reputation.status == 200,shodan_host_lookup.status
+        == 200), "none",IF(AND(abuseipdb_ip_reputation.status != 200,shodan_host_lookup.status
+        != 200), "abuseipdb_failed,shodan_failed",IF(abuseipdb_ip_reputation.status
+        != 200, "abuseipdb_failed","shodan_failed")))
+      enriched_at: <<DATE(NOW, "%Y-%m-%dT%H:%M:%SZ")>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::TriggerAgent
+  name: Route Malicious
+  disabled: false
+  description: null
+  guid: d6773424d49b490bbe031e33e6e6fa4b
+  options:
+    rules:
+    - type: field>=value
+      value: '70'
+      path: <<aggregate_enrichment_data.enrichment_score>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::TriggerAgent
+  name: Route Clean
+  disabled: false
+  description: null
+  guid: 0926d7dd214d42628e315718167f1ec9
+  options:
+    rules:
+    - type: field<value
+      value: '70'
+      path: <<aggregate_enrichment_data.enrichment_score>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Build Enriched Alert Malicious
+  disabled: false
+  description: null
+  guid: 554710be08844511829f3b00799c6a07
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<aggregate_enrichment_data.alert_id>>
+      rule_name: <<aggregate_enrichment_data.rule_name>>
+      source_ip: <<aggregate_enrichment_data.source_ip>>
+      classification: malicious
+      enrichment_score: <<aggregate_enrichment_data.enrichment_score>>
+      abuseipdb_confidence: <<aggregate_enrichment_data.abuseipdb_confidence>>
+      abuseipdb_country: <<aggregate_enrichment_data.abuseipdb_country>>
+      abuseipdb_isp: <<aggregate_enrichment_data.abuseipdb_isp>>
+      shodan_open_ports: <<aggregate_enrichment_data.shodan_open_ports>>
+      shodan_vulns: <<aggregate_enrichment_data.shodan_vulns>>
+      shodan_org: <<aggregate_enrichment_data.shodan_org>>
+      api_errors: <<aggregate_enrichment_data.api_errors>>
+      priority: P1
+      recommended_action: block_and_investigate
+      enrichment_sources: abuseipdb,shodan
+      enriched_at: <<aggregate_enrichment_data.enriched_at>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Build Enriched Alert Clean
+  disabled: false
+  description: null
+  guid: d9734085cbcb41fca5092c0204a315a9
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<aggregate_enrichment_data.alert_id>>
+      rule_name: <<aggregate_enrichment_data.rule_name>>
+      source_ip: <<aggregate_enrichment_data.source_ip>>
+      classification: clean
+      enrichment_score: <<aggregate_enrichment_data.enrichment_score>>
+      abuseipdb_confidence: <<aggregate_enrichment_data.abuseipdb_confidence>>
+      abuseipdb_country: <<aggregate_enrichment_data.abuseipdb_country>>
+      shodan_open_ports: <<aggregate_enrichment_data.shodan_open_ports>>
+      api_errors: <<aggregate_enrichment_data.api_errors>>
+      priority: P4
+      recommended_action: monitor
+      enrichment_sources: abuseipdb,shodan
+      enriched_at: <<aggregate_enrichment_data.enriched_at>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+diagram_notes:
+- content: 'PHASE 2 - LIVE API INTEGRATION
+
+
+    Credentials required:
+
+    - CREDENTIAL.abuseipdb_api_key
+
+    - CREDENTIAL.shodan_api_key
+
+
+    Both API calls branch from Parse Alert Fields and run in parallel.
+
+    API errors are captured in api_errors without stopping the flow.'
+  position:
+  - 825
+  - 30
+  guid: 1d3d389a40304bd398979eac1889f769
+  width: 270
+links:
+- source: 0
+  receiver: 1
+- source: 1
+  receiver: 2
+- source: 1
+  receiver: 3
+- source: 2
+  receiver: 4
+- source: 3
+  receiver: 4
+- source: 4
+  receiver: 5
+- source: 4
+  receiver: 6
+- source: 5
+  receiver: 7
+- source: 6
+  receiver: 8
+diagram_layout: '{"311044c7db8444518164f613f63775ba": [330, 30], "45baf26729b64e4f9343de7e9dc6029a":
+  [330, 165], "d870ae02bc0b43a5817f28302fd59d76": [120, 300], "e18ba7975de54937bbc3493d4d0d4a0f":
+  [540, 300], "deedcfb9ae5e48429f813b7a4937f0ff": [330, 435], "d6773424d49b490bbe031e33e6e6fa4b":
+  [120, 570], "0926d7dd214d42628e315718167f1ec9": [540, 570], "554710be08844511829f3b00799c6a07":
+  [0, 705], "d9734085cbcb41fca5092c0204a315a9": [540, 705]}'
+monitor_failures: false
+synchronous_webhooks_enabled: false
+integrations: []
+sections: []
+parent_only_send_to_story: false
+send_to_story_timeout_enabled: false
+send_to_story_timeout_duration_seconds: null
+keep_events_for: 604800
+reporting_status: true
+send_to_story_enabled: false
+entry_agent_guid: 311044c7db8444518164f613f63775ba
+exit_agent_guids:
+- 554710be08844511829f3b00799c6a07
+- d9734085cbcb41fca5092c0204a315a9
+api_entry_action_guids: []
+api_exit_action_guids: []
+send_to_story_access: team
+send_to_story_access_source: 3
+send_to_story_skill_use_requires_confirmation: true
+pages: []
+tags: []
+time_saved_unit: minutes
+time_saved_value: 0
+recipients:
+- ''
+integration_product: null
+integration_vendor: null
+llm_product_instructions: ''
+start_reference: null
+app_endpoints: []
+send_to_stories: []
+exported_at: '2024-06-28T09:58:00Z'
+icon: ''
