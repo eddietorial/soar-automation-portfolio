@@ -1,0 +1,373 @@
+schema_version: 30
+standard_lib_version: 92
+action_runtime_version: 83
+name: Incident Auto-Triage - Phase 2 Live
+description: Receives an incident, parses severity and file hash fields, submits the
+  hash to VirusTotal for malware classification, evaluates the malicious vendor count,
+  and applies triage routing based on both severity and VirusTotal verdict.
+guid: 6c42adcc03a1459e9c598301a77bedab
+slug: incident_auto_triage_phase_2_live
+agents:
+- type: Agents::WebhookAgent
+  name: Receive Incident
+  disabled: false
+  description: Entry point for incident payloads.
+  guid: 5f0e8b930dba42e8a103ba2c3308a26c
+  options:
+    path: d44e7864161c4a6ebd71c90ecf62b6b1
+    secret: REPLACE_WITH_WEBHOOK_SECRET
+    verbs: post
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Parse Incident Fields
+  disabled: false
+  description: null
+  guid: 9440c04b241d4166813d87243d33b748
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      incident_id: <<receive_incident.body.incident_id>>
+      title: <<receive_incident.body.title>>
+      severity: <<receive_incident.body.severity>>
+      category: <<receive_incident.body.category>>
+      file_hash: <<receive_incident.body.file_hash>>
+      source_system: <<receive_incident.body.source_system>>
+      affected_assets: <<receive_incident.body.affected_assets>>
+      reporter: <<receive_incident.body.reporter>>
+      created_at: <<receive_incident.body.created_at>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::HTTPRequestAgent
+  name: VirusTotal Hash Lookup
+  disabled: false
+  description: Look up the file hash against all VirusTotal AV engines.
+  guid: 9b30353ef7aa467f9caba98fd074faa5
+  options:
+    url: https://www.virustotal.com/api/v3/files/<<parse_incident_fields.file_hash>>
+    content_type: json
+    method: get
+    payload: {}
+    headers:
+      x-apikey: <<CREDENTIAL.virustotal_api_key>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Evaluate Hash Verdict
+  disabled: false
+  description: null
+  guid: 1e9e083a77ff4364943af9afad4c901d
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      incident_id: <<parse_incident_fields.incident_id>>
+      title: <<parse_incident_fields.title>>
+      severity: <<parse_incident_fields.severity>>
+      category: <<parse_incident_fields.category>>
+      file_hash: <<parse_incident_fields.file_hash>>
+      affected_assets: <<parse_incident_fields.affected_assets>>
+      vt_malicious_count: <<virustotal_hash_lookup.body.data.attributes.last_analysis_stats.malicious>>
+      vt_harmless_count: <<virustotal_hash_lookup.body.data.attributes.last_analysis_stats.harmless>>
+      vt_suggested_label: <<virustotal_hash_lookup.body.data.attributes.meaningful_name>>
+      vt_http_status: <<virustotal_hash_lookup.status>>
+      vt_verdict: =IF(virustotal_hash_lookup.body.data.attributes.last_analysis_stats.malicious
+        >= 10,"confirmed_malware",IF(virustotal_hash_lookup.body.data.attributes.last_analysis_stats.malicious
+        >= 3,"suspicious",IF(virustotal_hash_lookup.status == 404, "hash_not_found",IF(virustotal_hash_lookup.status
+        != 200, "api_error", "clean"))))
+      severity_upgraded: =IF(AND(virustotal_hash_lookup.body.data.attributes.last_analysis_stats.malicious
+        >= 10,OR(parse_incident_fields.severity == "medium",parse_incident_fields.severity
+        == "low")), true, false)
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::TriggerAgent
+  name: Is Critical or VT Confirmed Malware
+  disabled: false
+  description: null
+  guid: 3d13cdd7e03b46fd97fcd030e1ad736e
+  options:
+    rules:
+    - type: regex
+      value: ^(critical|confirmed_malware)$
+      path: <<evaluate_hash_verdict.severity>>|<<evaluate_hash_verdict.vt_verdict>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::TriggerAgent
+  name: Is High or VT Suspicious
+  disabled: false
+  description: null
+  guid: 6d093deef4c94530be42b4bccb6200fe
+  options:
+    rules:
+    - type: regex
+      value: ^(high|suspicious)$
+      path: <<evaluate_hash_verdict.severity>>|<<evaluate_hash_verdict.vt_verdict>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::TriggerAgent
+  name: Is Medium Low or Clean
+  disabled: false
+  description: null
+  guid: 65bc835d46404bf487f2c3d8aae0d88e
+  options:
+    rules:
+    - type: regex
+      value: ^(medium|low)$
+      path: <<evaluate_hash_verdict.severity>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Triage Critical Escalate Immediately
+  disabled: false
+  description: null
+  guid: 5f6345269f4c491b945db5df99ec6e46
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      incident_id: <<evaluate_hash_verdict.incident_id>>
+      title: <<evaluate_hash_verdict.title>>
+      severity: <<evaluate_hash_verdict.severity>>
+      vt_verdict: <<evaluate_hash_verdict.vt_verdict>>
+      vt_malicious_count: <<evaluate_hash_verdict.vt_malicious_count>>
+      vt_suggested_label: <<evaluate_hash_verdict.vt_suggested_label>>
+      severity_upgraded: <<evaluate_hash_verdict.severity_upgraded>>
+      affected_assets: <<evaluate_hash_verdict.affected_assets>>
+      triage_result: escalate_immediately
+      assigned_tier: Tier 1 + IR Lead
+      response_sla_minutes: 15
+      escalation_path: page_on_call_engineer
+      war_room_required: true
+      triage_engine: virustotal_v3
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Triage High Assign Tier 1
+  disabled: false
+  description: null
+  guid: 685155f23fb048b6ad13128dce006c89
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      incident_id: <<evaluate_hash_verdict.incident_id>>
+      title: <<evaluate_hash_verdict.title>>
+      severity: <<evaluate_hash_verdict.severity>>
+      vt_verdict: <<evaluate_hash_verdict.vt_verdict>>
+      vt_malicious_count: <<evaluate_hash_verdict.vt_malicious_count>>
+      vt_suggested_label: <<evaluate_hash_verdict.vt_suggested_label>>
+      affected_assets: <<evaluate_hash_verdict.affected_assets>>
+      triage_result: assign_tier1
+      assigned_tier: Tier 1 Analyst
+      response_sla_minutes: 60
+      escalation_path: notify_shift_lead
+      war_room_required: false
+      triage_engine: virustotal_v3
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Triage Medium Low Queue
+  disabled: false
+  description: null
+  guid: 54c009cd22b54b9eb871f7cc2a2651e0
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      incident_id: <<evaluate_hash_verdict.incident_id>>
+      title: <<evaluate_hash_verdict.title>>
+      severity: <<evaluate_hash_verdict.severity>>
+      vt_verdict: <<evaluate_hash_verdict.vt_verdict>>
+      vt_malicious_count: <<evaluate_hash_verdict.vt_malicious_count>>
+      affected_assets: <<evaluate_hash_verdict.affected_assets>>
+      triage_result: queue_for_review
+      assigned_tier: Tier 2 Queue
+      response_sla_minutes: 480
+      escalation_path: none
+      war_room_required: false
+      triage_engine: virustotal_v3
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+diagram_notes:
+- content: 'PHASE 2 - LIVE API INTEGRATION
+
+
+    Credential required:
+
+    - CREDENTIAL.virustotal_api_key
+
+
+    VirusTotal returns 404 for unknown hashes (hash_not_found).
+
+    Severity upgrades automatically when VT confirms malware on a medium/low incident.'
+  position:
+  - 990
+  - 30
+  guid: 8b2942a849ac4a298206a2a677bc6fb2
+  width: 270
+links:
+- source: 0
+  receiver: 1
+- source: 1
+  receiver: 2
+- source: 2
+  receiver: 3
+- source: 3
+  receiver: 4
+- source: 3
+  receiver: 5
+- source: 3
+  receiver: 6
+- source: 4
+  receiver: 7
+- source: 5
+  receiver: 8
+- source: 6
+  receiver: 9
+diagram_layout: '{"5f0e8b930dba42e8a103ba2c3308a26c": [330, 30], "9440c04b241d4166813d87243d33b748":
+  [330, 165], "9b30353ef7aa467f9caba98fd074faa5": [330, 300], "1e9e083a77ff4364943af9afad4c901d":
+  [330, 435], "3d13cdd7e03b46fd97fcd030e1ad736e": [0, 570], "6d093deef4c94530be42b4bccb6200fe":
+  [330, 570], "65bc835d46404bf487f2c3d8aae0d88e": [660, 570], "5f6345269f4c491b945db5df99ec6e46":
+  [0, 705], "685155f23fb048b6ad13128dce006c89": [330, 705], "54c009cd22b54b9eb871f7cc2a2651e0":
+  [660, 705]}'
+monitor_failures: false
+synchronous_webhooks_enabled: false
+integrations: []
+sections: []
+parent_only_send_to_story: false
+send_to_story_timeout_enabled: false
+send_to_story_timeout_duration_seconds: null
+keep_events_for: 604800
+reporting_status: true
+send_to_story_enabled: false
+entry_agent_guid: 5f0e8b930dba42e8a103ba2c3308a26c
+exit_agent_guids:
+- 5f6345269f4c491b945db5df99ec6e46
+- 685155f23fb048b6ad13128dce006c89
+- 54c009cd22b54b9eb871f7cc2a2651e0
+api_entry_action_guids: []
+api_exit_action_guids: []
+send_to_story_access: team
+send_to_story_access_source: 3
+send_to_story_skill_use_requires_confirmation: true
+pages: []
+tags: []
+time_saved_unit: minutes
+time_saved_value: 0
+recipients:
+- ''
+integration_product: null
+integration_vendor: null
+llm_product_instructions: ''
+start_reference: null
+app_endpoints: []
+send_to_stories: []
+exported_at: '2024-06-28T09:58:00Z'
+icon: ''
