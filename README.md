@@ -48,3 +48,7 @@ soar-automation-portfolio/
 ## Author
 
 [eddietorial](https://github.com/eddietorial)
+
+## License
+
+MIT
