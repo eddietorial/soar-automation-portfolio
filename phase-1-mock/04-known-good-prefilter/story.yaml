@@ -1,0 +1,266 @@
+schema_version: 30
+standard_lib_version: 92
+action_runtime_version: 83
+name: Known-Good Pre-filter - Phase 1 Mock
+description: Receives an alert payload and checks the source IP against a curated
+  table of known-good infrastructure prefixes using STARTS_WITH on aligned CIDR blocks.
+  Matched alerts close immediately with a closed_known_good disposition. Unmatched
+  alerts pass through to the alert enrichment story.
+guid: d95b3824088a46849afb41bb886d4722
+slug: known_good_prefilter_phase_1_mock
+agents:
+- type: Agents::WebhookAgent
+  name: Receive Alert Input
+  disabled: false
+  description: Receives the alert payload. source_ip is the field evaluated against
+    the known-good table.
+  guid: 24c7a596ed0a490fb9fcfab48379143d
+  options:
+    path: d41b1486045c4264aa88666c7582d5b4
+    secret: REPLACE_WITH_WEBHOOK_SECRET
+    verbs: post
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Check Known Good CIDR
+  disabled: false
+  description: Evaluates the source IP against the aligned CIDR prefix table. Each
+    prefix maps exactly to its documented range. See docs/known-good-cidr-reference.md
+    to add or verify entries.
+  guid: 800056b23a9f421a88f482db0c1e9170
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      source_ip: <<receive_alert_input.body.source_ip>>
+      alert_id: <<receive_alert_input.body.alert_id>>
+      rule_name: <<receive_alert_input.body.rule_name>>
+      destination_port: <<receive_alert_input.body.destination_port>>
+      event_count: <<receive_alert_input.body.event_count>>
+      first_seen: <<receive_alert_input.body.first_seen>>
+      last_seen: <<receive_alert_input.body.last_seen>>
+      is_known_good: =IF(OR(STARTS_WITH(receive_alert_input.body.source_ip, "20."),
+        STARTS_WITH(receive_alert_input.body.source_ip, "40."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "13.107."), STARTS_WITH(receive_alert_input.body.source_ip, "52.112."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "52.113."), STARTS_WITH(receive_alert_input.body.source_ip, "52.114."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "52.115."), STARTS_WITH(receive_alert_input.body.source_ip, "8.8.8."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "8.8.4."), STARTS_WITH(receive_alert_input.body.source_ip, "13.32."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "13.33."), STARTS_WITH(receive_alert_input.body.source_ip, "13.35."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "54.182."), STARTS_WITH(receive_alert_input.body.source_ip, "54.192."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "54.230."), STARTS_WITH(receive_alert_input.body.source_ip, "64.252."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "99.86."), STARTS_WITH(receive_alert_input.body.source_ip, "108.156."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "108.157."), STARTS_WITH(receive_alert_input.body.source_ip, "108.158."),
+        STARTS_WITH(receive_alert_input.body.source_ip, "108.159."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "130.176."), STARTS_WITH(receive_alert_input.body.source_ip, "143.204.")),
+        "true", "false")
+      matched_org: =IF(OR(STARTS_WITH(receive_alert_input.body.source_ip, "20."),
+        STARTS_WITH(receive_alert_input.body.source_ip, "40."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "13.107."), STARTS_WITH(receive_alert_input.body.source_ip, "52.112."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "52.113."), STARTS_WITH(receive_alert_input.body.source_ip, "52.114."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "52.115.")), "Microsoft", IF(OR(STARTS_WITH(receive_alert_input.body.source_ip,
+        "8.8.8."), STARTS_WITH(receive_alert_input.body.source_ip, "8.8.4.")), "Google",
+        IF(OR(STARTS_WITH(receive_alert_input.body.source_ip, "13.32."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "13.33."), STARTS_WITH(receive_alert_input.body.source_ip, "13.35."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "54.182."), STARTS_WITH(receive_alert_input.body.source_ip, "54.192."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "54.230."), STARTS_WITH(receive_alert_input.body.source_ip, "64.252."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "99.86."), STARTS_WITH(receive_alert_input.body.source_ip, "108.156."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "108.157."), STARTS_WITH(receive_alert_input.body.source_ip, "108.158."),
+        STARTS_WITH(receive_alert_input.body.source_ip, "108.159."), STARTS_WITH(receive_alert_input.body.source_ip,
+        "130.176."), STARTS_WITH(receive_alert_input.body.source_ip, "143.204.")),
+        "AWS CloudFront", "unknown")))
+      matched_range: =IF(STARTS_WITH(receive_alert_input.body.source_ip, "20."), "20.0.0.0/8",
+        IF(STARTS_WITH(receive_alert_input.body.source_ip, "40."), "40.0.0.0/8", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "13.107."), "13.107.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "52.112."), "52.112.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "52.113."), "52.113.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "52.114."), "52.114.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "52.115."), "52.115.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "8.8.8."), "8.8.8.0/24", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "8.8.4."), "8.8.4.0/24", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "13.32."), "13.32.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "13.33."), "13.33.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "13.35."), "13.35.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "54.182."), "54.182.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "54.192."), "54.192.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "54.230."), "54.230.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "64.252."), "64.252.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "99.86."), "99.86.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "108.156."), "108.156.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "108.157."), "108.157.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "108.158."), "108.158.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "108.159."), "108.159.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "130.176."), "130.176.0.0/16", IF(STARTS_WITH(receive_alert_input.body.source_ip,
+        "143.204."), "143.204.0.0/16", "none")))))))))))))))))))))))
+      check_method: starts_with_cidr_table_v1
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::TriggerAgent
+  name: Is Known Good
+  disabled: false
+  description: null
+  guid: c919594142c54c0b900b7729c1cf4b65
+  options:
+    rules:
+    - type: field==value
+      value: 'true'
+      path: <<check_known_good_cidr.is_known_good>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Close Alert Known Good
+  disabled: false
+  description: Terminal output. Alert closed without escalation.
+  guid: 60b1a83b5c3e4617afa4b3fa7884181e
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<check_known_good_cidr.alert_id>>
+      source_ip: <<check_known_good_cidr.source_ip>>
+      rule_name: <<check_known_good_cidr.rule_name>>
+      disposition: closed_known_good
+      closed_by: known_good_prefilter_phase1
+      matched_org: <<check_known_good_cidr.matched_org>>
+      matched_range: <<check_known_good_cidr.matched_range>>
+      check_method: <<check_known_good_cidr.check_method>>
+      close_reason: Source IP matched a known-good infrastructure range. No analyst
+        action required.
+      analyst_action_required: false
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Forward to Enrichment
+  disabled: false
+  description: Passes the alert to the alert enrichment story. Submit this output
+    payload to the Receive SIEM Alert webhook in 02-alert-enrichment.
+  guid: a81dabbe2e4442a49ea02602ba86567b
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<check_known_good_cidr.alert_id>>
+      rule_name: <<check_known_good_cidr.rule_name>>
+      source_ip: <<check_known_good_cidr.source_ip>>
+      destination_port: <<check_known_good_cidr.destination_port>>
+      event_count: <<check_known_good_cidr.event_count>>
+      first_seen: <<check_known_good_cidr.first_seen>>
+      last_seen: <<check_known_good_cidr.last_seen>>
+      known_good_check: passed
+      prefilter_version: phase1_cidr_v1
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+diagram_notes:
+- content: 'PHASE 1 - OFFLINE MOCK
+
+
+    Known-good check uses STARTS_WITH on aligned CIDR prefixes.
+
+    Each entry maps to a verified /8, /16, or /24 block.
+
+    Cloudflare, Akamai, Okta, and Zscaler require Phase 2 (ipinfo.io).
+
+    See docs/known-good-cidr-reference.md for the full table and source URLs.'
+  position:
+  - 825
+  - 30
+  guid: a2145a0699974d08973d109e9c72097b
+  width: 300
+links:
+- source: 0
+  receiver: 1
+- source: 1
+  receiver: 2
+- source: 2
+  receiver: 3
+- source: 2
+  receiver: 4
+  link_type: secondary
+diagram_layout: '{"24c7a596ed0a490fb9fcfab48379143d": [330, 30], "800056b23a9f421a88f482db0c1e9170":
+  [330, 165], "c919594142c54c0b900b7729c1cf4b65": [330, 300], "60b1a83b5c3e4617afa4b3fa7884181e":
+  [120, 435], "a81dabbe2e4442a49ea02602ba86567b": [540, 435]}'
+monitor_failures: false
+synchronous_webhooks_enabled: false
+integrations: []
+sections: []
+parent_only_send_to_story: false
+send_to_story_timeout_enabled: false
+send_to_story_timeout_duration_seconds: null
+keep_events_for: 604800
+reporting_status: true
+send_to_story_enabled: false
+entry_agent_guid: 24c7a596ed0a490fb9fcfab48379143d
+exit_agent_guids:
+- 60b1a83b5c3e4617afa4b3fa7884181e
+- a81dabbe2e4442a49ea02602ba86567b
+api_entry_action_guids: []
+api_exit_action_guids: []
+send_to_story_access: team
+send_to_story_access_source: 3
+send_to_story_skill_use_requires_confirmation: true
+pages: []
+tags: []
+time_saved_unit: minutes
+time_saved_value: 0
+recipients:
+- ''
+integration_product: null
+integration_vendor: null
+llm_product_instructions: ''
+start_reference: null
+app_endpoints: []
+send_to_stories: []
+exported_at: '2026-07-03T14:05:00Z'
+icon: ''
