@@ -27,6 +27,7 @@ soar-automation-portfolio/
 | 1 | Phishing Response Automation | Inline IOC scoring, quarantine mock | VirusTotal URL scan, AbuseIPDB IP check |
 | 2 | Alert Enrichment Pipeline | Inline geo/ASN/threat intel | AbuseIPDB reputation, Shodan host lookup |
 | 3 | Incident Auto-Triage | Deterministic severity routing | VirusTotal file hash classification |
+| 4 | Known-Good Pre-filter | STARTS_WITH aligned CIDR table | ipinfo.io org name matching |
 
 ## Design Principles
 

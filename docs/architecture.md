@@ -70,6 +70,28 @@ Each project produces a single integer score (0-100) before the routing step:
 
 All routing decisions use a threshold of **>= 70** for the high-risk path.
 
+
+## Known-Good Pre-filter Position
+
+The pre-filter story sits upstream of the alert enrichment pipeline. It receives the same webhook payload format and produces two exit paths:
+
+```
+Incoming Alert
+      |
+      v
+Known-Good Pre-filter
+      |
+     / \
+  match  no match
+     |      |
+  Close   Forward to
+  Alert   02-alert-enrichment
+```
+
+A matched alert exits with `disposition: closed_known_good` and requires no further processing. An unmatched alert exits as a complete payload ready to submit to the Receive SIEM Alert webhook in the enrichment story.
+
+Running the pre-filter first means AbuseIPDB and Shodan calls are never made for Microsoft, Google, and CDN traffic. For environments with high volumes of cloud-infrastructure alerts, this reduces both API costs and analyst queue depth.
+
 ## Error Handling Strategy
 
 Phase 2 stories capture API failures and keep the flow running:
