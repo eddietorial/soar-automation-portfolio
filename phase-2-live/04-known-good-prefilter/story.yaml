@@ -1,0 +1,263 @@
+schema_version: 30
+standard_lib_version: 92
+action_runtime_version: 83
+name: Known-Good Pre-filter - Phase 2 Live
+description: Receives an alert payload, submits the source IP to ipinfo.io, and checks
+  the returned org field against a list of known-good providers. Matched alerts close
+  immediately. Unmatched alerts pass through to the alert enrichment story carrying
+  ipinfo context.
+guid: 18803c8d8f38420fa1ea330b01c517f5
+slug: known_good_prefilter_phase_2_live
+agents:
+- type: Agents::WebhookAgent
+  name: Receive Alert Input
+  disabled: false
+  description: Receives the alert payload. source_ip is submitted to ipinfo.io for
+    org lookup.
+  guid: 0f4c7fb190244f6890312895323ea5f4
+  options:
+    path: 38b1ed258fe24bb8b26af30fe694d8d8
+    secret: REPLACE_WITH_WEBHOOK_SECRET
+    verbs: post
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::HTTPRequestAgent
+  name: ipinfo Lookup
+  disabled: false
+  description: 'Returns org, country, hostname, and ASN for the source IP. Free tier:
+    50,000 lookups/month. Sign up at https://ipinfo.io.'
+  guid: 22fe3c52d61e4a90acdcca7071d97d3d
+  options:
+    url: https://ipinfo.io/<<receive_alert_input.body.source_ip>>/json
+    content_type: json
+    method: get
+    payload: {}
+    headers:
+      Authorization: Bearer <<CREDENTIAL.ipinfo_api_key>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Evaluate Org Match
+  disabled: false
+  description: Checks the ipinfo.io org field against the known-good provider list.
+    Accurate regardless of CIDR alignment. Add or remove org names here to extend
+    coverage.
+  guid: 249580ed245d47e5b48c82947ac2045e
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      source_ip: <<receive_alert_input.body.source_ip>>
+      alert_id: <<receive_alert_input.body.alert_id>>
+      rule_name: <<receive_alert_input.body.rule_name>>
+      destination_port: <<receive_alert_input.body.destination_port>>
+      event_count: <<receive_alert_input.body.event_count>>
+      first_seen: <<receive_alert_input.body.first_seen>>
+      last_seen: <<receive_alert_input.body.last_seen>>
+      ipinfo_org: <<ipinfo_lookup.body.org>>
+      ipinfo_country: <<ipinfo_lookup.body.country>>
+      ipinfo_hostname: <<ipinfo_lookup.body.hostname>>
+      ipinfo_http_status: <<ipinfo_lookup.status>>
+      is_known_good: =IF(OR(CONTAINS(ipinfo_lookup.body.org, "Microsoft"), CONTAINS(ipinfo_lookup.body.org,
+        "Google"), CONTAINS(ipinfo_lookup.body.org, "Amazon"), CONTAINS(ipinfo_lookup.body.org,
+        "Cloudflare"), CONTAINS(ipinfo_lookup.body.org, "Akamai"), CONTAINS(ipinfo_lookup.body.org,
+        "Okta"), CONTAINS(ipinfo_lookup.body.org, "Zscaler")), "true", "false")
+      matched_org: =IF(CONTAINS(ipinfo_lookup.body.org, "Microsoft"), "Microsoft",IF(CONTAINS(ipinfo_lookup.body.org,
+        "Google"), "Google",IF(CONTAINS(ipinfo_lookup.body.org, "Amazon"), "AWS",IF(CONTAINS(ipinfo_lookup.body.org,
+        "Cloudflare"), "Cloudflare",IF(CONTAINS(ipinfo_lookup.body.org, "Akamai"),
+        "Akamai",IF(CONTAINS(ipinfo_lookup.body.org, "Okta"), "Okta",IF(CONTAINS(ipinfo_lookup.body.org,
+        "Zscaler"), "Zscaler","unknown")))))))
+      check_method: ipinfo_org_match_v1
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::TriggerAgent
+  name: Is Known Good
+  disabled: false
+  description: null
+  guid: fd92693cc74d4a9f8beac4c205172f47
+  options:
+    rules:
+    - type: field==value
+      value: 'true'
+      path: <<evaluate_org_match.is_known_good>>
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+- type: Agents::EventTransformationAgent
+  name: Close Alert Known Good
+  disabled: false
+  description: Terminal output. Alert closed without escalation.
+  guid: 0c35ae4c4fc04d3bac668489413cb788
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<evaluate_org_match.alert_id>>
+      source_ip: <<evaluate_org_match.source_ip>>
+      rule_name: <<evaluate_org_match.rule_name>>
+      disposition: closed_known_good
+      closed_by: known_good_prefilter_phase2
+      matched_org: <<evaluate_org_match.matched_org>>
+      ipinfo_org: <<evaluate_org_match.ipinfo_org>>
+      ipinfo_country: <<evaluate_org_match.ipinfo_country>>
+      ipinfo_hostname: <<evaluate_org_match.ipinfo_hostname>>
+      check_method: <<evaluate_org_match.check_method>>
+      close_reason: Source IP org matched a known-good provider. No analyst action
+        required.
+      analyst_action_required: false
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+- type: Agents::EventTransformationAgent
+  name: Forward to Enrichment
+  disabled: false
+  description: Passes the alert to the alert enrichment story, carrying ipinfo context
+    forward. Submit this output payload to the Receive SIEM Alert webhook in 02-alert-enrichment.
+  guid: 73a2d3d3de80446a9c23216813c61dd4
+  options:
+    mode: message_only
+    loop: false
+    payload:
+      alert_id: <<evaluate_org_match.alert_id>>
+      rule_name: <<evaluate_org_match.rule_name>>
+      source_ip: <<evaluate_org_match.source_ip>>
+      destination_port: <<evaluate_org_match.destination_port>>
+      event_count: <<evaluate_org_match.event_count>>
+      first_seen: <<evaluate_org_match.first_seen>>
+      last_seen: <<evaluate_org_match.last_seen>>
+      ipinfo_org: <<evaluate_org_match.ipinfo_org>>
+      ipinfo_country: <<evaluate_org_match.ipinfo_country>>
+      known_good_check: passed
+      prefilter_version: phase2_ipinfo_v1
+  reporting:
+    time_saved_value: 0
+    time_saved_unit: minutes
+  monitoring:
+    monitor_all_events: false
+    monitor_failures: false
+    monitor_no_events_emitted: null
+  template:
+    created_from_template_guid: null
+    created_from_template_version: null
+    template_tags: []
+  width: null
+  schedule: null
+diagram_notes:
+- content: 'PHASE 2 - LIVE API INTEGRATION
+
+
+    Credential required:
+
+    - CREDENTIAL.ipinfo_api_key
+
+
+    Org matching covers Microsoft, Google, AWS, Cloudflare,
+
+    Akamai, Okta, and Zscaler.
+
+    Add org name strings in Evaluate Org Match to extend coverage.'
+  position:
+  - 825
+  - 30
+  guid: cfd16f40bfcf471e8128fa899b7bada4
+  width: 300
+links:
+- source: 0
+  receiver: 1
+- source: 1
+  receiver: 2
+- source: 2
+  receiver: 3
+- source: 3
+  receiver: 4
+- source: 3
+  receiver: 5
+  link_type: secondary
+diagram_layout: '{"0f4c7fb190244f6890312895323ea5f4": [330, 30], "22fe3c52d61e4a90acdcca7071d97d3d":
+  [330, 165], "249580ed245d47e5b48c82947ac2045e": [330, 300], "fd92693cc74d4a9f8beac4c205172f47":
+  [330, 435], "0c35ae4c4fc04d3bac668489413cb788": [120, 570], "73a2d3d3de80446a9c23216813c61dd4":
+  [540, 570]}'
+monitor_failures: false
+synchronous_webhooks_enabled: false
+integrations: []
+sections: []
+parent_only_send_to_story: false
+send_to_story_timeout_enabled: false
+send_to_story_timeout_duration_seconds: null
+keep_events_for: 604800
+reporting_status: true
+send_to_story_enabled: false
+entry_agent_guid: 0f4c7fb190244f6890312895323ea5f4
+exit_agent_guids:
+- 0c35ae4c4fc04d3bac668489413cb788
+- 73a2d3d3de80446a9c23216813c61dd4
+api_entry_action_guids: []
+api_exit_action_guids: []
+send_to_story_access: team
+send_to_story_access_source: 3
+send_to_story_skill_use_requires_confirmation: true
+pages: []
+tags: []
+time_saved_unit: minutes
+time_saved_value: 0
+recipients:
+- ''
+integration_product: null
+integration_vendor: null
+llm_product_instructions: ''
+start_reference: null
+app_endpoints: []
+send_to_stories: []
+exported_at: '2026-07-03T14:05:00Z'
+icon: ''
